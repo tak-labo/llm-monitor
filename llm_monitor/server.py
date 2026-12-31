@@ -2,6 +2,7 @@
 
 import json
 import logging
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -77,4 +78,7 @@ def make_server(cfg, collector, store):
         def log_message(self, fmt, *args):
             log.debug("%s " + fmt, self.address_string(), *args)
 
-    return ThreadingHTTPServer((cfg.bind, cfg.port), Handler)
+    class Server(ThreadingHTTPServer):
+        address_family = socket.AF_INET6 if ":" in cfg.bind else socket.AF_INET
+
+    return Server((cfg.bind, cfg.port), Handler)
