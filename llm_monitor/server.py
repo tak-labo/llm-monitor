@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import exporter
+from .bench import render, schema
 
 log = logging.getLogger(__name__)
 INDEX = Path(__file__).parent / "web" / "index.html"
@@ -46,6 +47,11 @@ def make_server(cfg, collector, store):
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             if url.path == "/":
                 return self.reply(200, "text/html; charset=utf-8", INDEX.read_bytes())
+            if url.path == "/bench":
+                return self.reply(200, "text/html; charset=utf-8", render.page())
+            if url.path == "/api/bench":
+                records, problems = schema.load([cfg.bench]) if Path(cfg.bench).exists() else ([], [])
+                return self.json({"records": records, "problems": len(problems), "generated": None})
             if url.path == "/api/state":
                 return self.json(collector.snapshot())
             if url.path == "/api/history":

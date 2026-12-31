@@ -1,0 +1,9 @@
+{
+  "defaults": {"hardware": "demo-gpu-16g", "timestamp": "2026-01-01"},
+  "labels": {
+    "llama-demo": {"model": "demo-20b", "quant": "Q4", "file": "demo-20b-Q4.gguf", "engine": "llama.cpp",
+                   "engine_version": "b0000", "config": "default", "context_window": 131072, "flags": "-np 8"},
+    "llama-demo-tuned": {"model": "demo-20b", "quant": "Q4", "file": "demo-20b-Q4.gguf", "engine": "llama.cpp",
+                         "engine_version": "b0000", "config": "ub4096", "experiment": true, "flags": "-ub 4096"}
+  }
+}

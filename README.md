@@ -17,6 +17,43 @@
 - **履歴**: SQLite (WAL) に保存してグラフ表示 (既定 14 日)
 - **`/metrics`**: Prometheus 形式。VictoriaMetrics などで取得できます
 
+## ベンチマーク (`/bench`)
+
+速度とコードの正答率を順位表とグラフで見るページです。画面右上の「ベンチマーク」から開くか、ファイル 1 つの
+静的 HTML に書き出します (データ埋め込み、外部への通信なし。どの静的ホスティングにも置けます)。
+
+![ベンチマーク (架空のデータ)](docs/bench-screenshot.png)
+
+```sh
+# 結果 (.jsonl) を LLM_MONITOR_BENCH (既定 ./bench-results) に置くと /bench に出ます
+python3 -m llm_monitor bench import results.jsonl --manifest manifest.json -o bench-results/speed.jsonl
+python3 -m llm_monitor bench render bench-results -o bench.html
+```
+
+結果の形式は [docs/bench-schema.md](docs/bench-schema.md) です。順位表とグラフは、同じモデル・エンジンの結果を
+`config` (設定の呼び名) で区別し、調整の前後比較ができます。
+
+### コードの正答率 (HumanEval+ pass@1)
+
+```sh
+python3 -m llm_monitor bench eval --url http://127.0.0.1:8080 --model MODEL --engine llama.cpp \
+  --quant Q4 --hardware TAG --config default --samples samples.jsonl -o bench-results/quality.jsonl
+```
+
+- データは [HumanEval+](https://github.com/evalplus/evalplus) v0.1.10 の 164 問で、SHA-256 を固定しています
+  (初回に `~/.cache/llm-monitor` へ取得)。`--limit N` で、`--seed` で決まる一部だけにできます。
+- temperature 0、seed 固定。同じ結果を保証するものではありません (並列実行やエンジンによって揺れます)。
+  `--parallel` を増やすと速くなりますが、揺れやすくなります。
+- 思考するモデルは `--max-tokens` (既定 4096) を使い切ることがあります。切れた件数は `truncated` に残ります。
+- API キーは環境変数 `BENCH_API_KEY` (`--api-key-env` で変更) で渡します。
+- 採点は EvalPlus と同じ差分テストです。ただし `HumanEval/32` は、模範解答でも浮動小数点の誤差で解けない入力を
+  除いて判定します。公式の EvalPlus の数字と 1 問ぶん違うことがあります。
+
+**モデルが書いたコードを実行します。** Docker (ネットワークなし、読み取り専用、権限なし、メモリと PID の制限、
+ダイジェスト固定の `python:3.12-slim`) か bubblewrap の中でだけ動かし、どちらも使えなければ実行しません。
+始める前にネットワークが遮断されていることも確かめます。それでもカーネルを攻撃するコードまでは防げません。
+壊れて困る機械や秘密のある利用者では動かさないでください。また、わざと採点をだますコードは想定していません。
+
 ## 動かす
 
 Linux と Python 3.11 以上が必要です。GPU の表示には `nvidia-smi` を使います。
@@ -43,6 +80,7 @@ python3 tools/demo.py           # GPU もエンジンもなしで画面を試す
 | `DB` / `RETENTION_DAYS` | `llm-monitor.sqlite3` / `14` | 履歴 |
 | `POLL_S` / `RECORD_S` / `HOLD_S` | `2` / `10` / `600` | 取得間隔、記録間隔、直前の値を残す秒数 |
 | `RAM_BANDWIDTH_GBS` | (なし) | 参考表示する RAM 帯域の理論値 |
+| `BENCH` | `bench-results` | `/bench` に出す結果の `.jsonl` かディレクトリ |
 | `NVIDIA_SMI` | `nvidia-smi` | コマンドのパス |
 
 ## エンジン側の準備
