@@ -47,8 +47,10 @@ class Collector:
     def scan(self):
         """Find engines. A key is only ever sent to a URL the user configured."""
         targets = self.cfg.engines or tuple((None, u) for u in DEFAULT_CANDIDATES)
+        down = {e["url"] for e in self.snapshot()["engines"] if e["stage"] == "down"}
         for kind, url in targets:
-            if url in self.engines:
+            # an auto-detected port that went quiet may come back as another engine
+            if url in self.engines and (kind or url not in down):
                 continue
             if kind is None:
                 key = ""
@@ -56,7 +58,7 @@ class Collector:
                     keys = set(self.cfg.api_keys.values())
                     key = keys.pop() if len(keys) == 1 else ""
                 kind = engines.detect(url, key, self.fetch)
-            if kind:
+            if kind and (url not in self.engines or self.engines[url].kind != kind):
                 self._add_engine(kind, url)
 
     def poll(self, now=None, wall=None):

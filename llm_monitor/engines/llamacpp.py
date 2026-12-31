@@ -24,6 +24,8 @@ class LlamaCpp(Engine):
         p_status, p_body = self.get("/props")
         props = parse_json(p_body) if p_status == 200 else None
         metrics = promtext.parse(m_body) if m_status == 200 else {}
+        if not any(k.startswith("llamacpp:") for k in metrics):
+            metrics = {}  # something else listens here now
         if props is None and not metrics:
             state["stage"] = ("auth" if {m_status, p_status} & {401, 403}
                               else "loading" if 503 in (m_status, p_status) else "down")

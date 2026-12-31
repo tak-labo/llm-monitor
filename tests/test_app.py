@@ -59,7 +59,7 @@ def test_collects_all_engines_and_records(app):
     assert sorted(e["id"] for e in snap["engines"]) == ["llamacpp@8081", "strata@8080", "vllm@8000"]
     assert snap["litellm"]["models"][0]["model"] == "coder"
     history = store.history("decode_tps", 3600, now=1003)
-    assert history["series"]["strata@8080"] == [[996, 54.2]] or history["series"]["strata@8080"][0][1] == 54.2
+    assert history["series"]["strata@8080"][0][1] == 54.2
     assert store.history("gpu_power_w", 3600, now=1003)["series"]["gpu0"][0][1] == 69.42
     assert all(key == "" for _, key, _ in http.calls)
 
@@ -80,6 +80,17 @@ def test_key_is_sent_to_a_configured_engine(app):
     collector = Collector(cfg, store, fetch=http, gpu=FakeGpu(), host=FakeHost())
     collector.poll(now=0, wall=1)
     assert http.calls == [("http://127.0.0.1:8080/metrics", "example-key", "application/json")]
+
+
+def test_a_port_that_changes_engine_is_detected_again(app):
+    cfg, store, collector, http = app
+    collector.poll(now=0, wall=1)
+    base = "http://127.0.0.1:8081"
+    swapped = {base + "/metrics": fixture("vllm_metrics.txt"), base + "/v1/models": fixture("vllm_models.json")}
+    http.routes = swapped
+    collector.poll(now=31, wall=2)  # seen as down
+    collector.poll(now=62, wall=3)  # rescanned
+    assert "vllm@8081" in [e["id"] for e in collector.snapshot()["engines"]]
 
 
 def test_no_litellm_hides_the_panel(app, tmp_path):

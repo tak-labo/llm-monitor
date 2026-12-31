@@ -1,0 +1,30 @@
+# Install the package directory to /opt/llm-monitor/llm_monitor, settings to /etc/llm-monitor/llm-monitor.env.
+[Unit]
+Description=llm-monitor dashboard
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=llm-monitor
+WorkingDirectory=/opt/llm-monitor
+Environment=LLM_MONITOR_DB=/var/lib/llm-monitor/history.sqlite3
+EnvironmentFile=-/etc/llm-monitor/llm-monitor.env
+# API keys as credentials (root-only files), not as environment values:
+#LoadCredential=strata-key:/etc/llm-monitor/strata.key
+#Environment=LLM_MONITOR_STRATA_API_KEY_FILE=%d/strata-key
+# Only needed for LLM_MONITOR_STRATA_LOG=journal:...
+#SupplementaryGroups=systemd-journal
+ExecStart=/usr/bin/python3 -m llm_monitor
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target
