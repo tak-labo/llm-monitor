@@ -131,7 +131,7 @@ def main():
             "LLM_MONITOR_PORT": args.port, "LLM_MONITOR_DB": os.path.join(tmp, "demo.sqlite3"),
             "LLM_MONITOR_ENGINES": ",".join(f"{k}={u}" for k, u in urls.items()),
             "LLM_MONITOR_LITELLM_URL": serve(litellm, 4000), "LLM_MONITOR_NVIDIA_SMI": fake_nvidia_smi(Path(tmp)),
-            "LLM_MONITOR_RAM_BANDWIDTH_GBS": "42.7",
+            "LLM_MONITOR_RAM_BANDWIDTH_GBS": "42.7", "LLM_MONITOR_BENCH": str(FIXTURES / "bench"),
         })
         store = Store(cfg.db)
         collector = Collector(cfg, store, host=FakeHost())

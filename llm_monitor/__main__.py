@@ -1,4 +1,6 @@
-"""python3 -m llm_monitor"""
+"""python3 -m llm_monitor          the dashboard
+python3 -m llm_monitor bench …  benchmark results (llm_monitor/bench)
+"""
 
 import logging
 import sys
@@ -10,6 +12,12 @@ from .store import Store
 
 
 def main():
+    if sys.argv[1:2] == ["bench"]:
+        from .bench.cli import main as bench
+
+        sys.exit(bench(sys.argv[2:]))
+    if sys.argv[1:]:
+        sys.exit("usage: llm-monitor [bench import|render|eval ...]")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
         cfg = config.load()

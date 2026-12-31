@@ -17,3 +17,5 @@ jobs:
       - run: pip install ruff pytest
       - run: ruff check .
       - run: pytest -q
+        env:
+          LLM_MONITOR_TEST_SANDBOX: docker  # the eval sandbox is tested for real, never skipped

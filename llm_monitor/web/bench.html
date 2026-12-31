@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM ベンチマーク</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f4f4f2; --card: #ffffff; --text: #191919; --muted: #666666; --line: #e3e3df;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101010; --card: #191919; --text: #efefef; --muted: #9c9c9c; --line: #2e2e2e;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+header, main { max-width: 1400px; margin: 0 auto; padding: 0 16px; }
+header { display: flex; flex-wrap: wrap; gap: 16px; align-items: baseline; padding-top: 12px; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 4px; }
+a { color: inherit; }
+.muted { color: var(--muted); font-size: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-top: 12px; min-width: 0; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
+select, input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 4px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td.t, th.t { text-align: left; }
+th { font-weight: normal; font-size: 12px; color: var(--muted); }
+th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+th[aria-sort] button { color: var(--text); font-weight: 600; }
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--muted); font-size: 12px; }
+svg text.name { fill: var(--text); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.legend svg { display: inline-block; width: 22px; height: 12px; vertical-align: middle; margin-right: 4px; }
+.better { font-weight: 600; }
+footer { height: 32px; }
+</style>
+</head>
+<body>
+<header><h1>LLM ベンチマーク</h1><span id="live"></span><span id="status" class="muted" role="status">読み込み中…</span></header>
+<main>
+  <div class="filters" id="filters"></div>
+  <section class="card"><h2>順位表</h2><div class="muted">見出しを押すと並べ替えます</div><div class="scroll" id="board"></div></section>
+  <div class="filters"><label>グラフの指標 <select id="metric"></select></label><span class="muted" id="reference"></span></div>
+  <div class="legend card" id="legend"></div>
+  <div class="grid">
+    <section class="card"><h2>同時実行数と性能</h2><div id="byconc"></div></section>
+    <section class="card"><h2>入力の長さと性能</h2><div id="byctx"></div></section>
+    <section class="card"><h2>電力あたりの性能</h2><div class="muted">実効 tok/s ÷ GPU の平均電力 (CPU の電力は含みません)。長いほど良い</div><div id="efficiency"></div></section>
+    <section class="card"><h2>VRAM 使用量 (最大)</h2><div class="muted">GiB。短いほど余裕があります</div><div id="vram"></div></section>
+    <section class="card"><h2>コードの正答率と速さ</h2><div class="muted">右上ほど良い</div><div id="scatter"></div></section>
+  </div>
+  <section class="card"><h2>調整の前後比較</h2><div class="filters" id="compare-controls"></div><div class="scroll" id="compare"></div></section>
+  <footer></footer>
+</main>
+<script type="application/json" id="data">__BENCH_DATA__</script>
+<script>
+"use strict";
+const METRICS = {total_tps: ["実効 tok/s (全体)", true], total_decode_tps: ["生成 tok/s (全体)", true], decode_tps: ["生成 tok/s (1本あたり)", true],
+  prefill_tps: ["入力の処理 tok/s", true], ttft_s: ["最初のトークンまで (秒)", false]};
+const SHAPES = ["circle", "square", "triangle", "diamond"];
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+let speed = [], quality = [], entities = [];
+const state = {hardware: "", engine: "", model: "", prompt_target: "", concurrency: "", experiments: false, metric: "total_tps", sort: "total_tps", desc: true, group: "", before: "", after: ""};
+
+function node(parent, tag, attrs, text) {
+  const n = parent && parent.namespaceURI === NS || tag === "svg" ? document.createElementNS(NS, tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  if (parent) parent.append(n);
+  return n;
+}
+const num = (v, digits = 1) => v === null || v === undefined || Number.isNaN(v) ? "–" : Number(v).toLocaleString("ja-JP", {maximumFractionDigits: digits});
+const uniq = list => [...new Set(list.filter(v => v !== undefined && v !== null))];
+const byValue = (a, b) => typeof a === "number" ? a - b : String(a).localeCompare(String(b));
+const context = r => r.prompt_target ?? r.prompt_tokens;
+const perWatt = r => r.total_tps && r.power_w ? r.total_tps / r.power_w : null;
+const vramGib = r => r.vram_mib ? r.vram_mib / 1024 : null;
+const many = key => uniq(speed.map(r => r[key])).length > 1;
+const entity = r => [r.model, r.quant, r.engine, many("hardware") ? r.hardware : null].filter(Boolean).join(" · ");
+const seriesName = r => entity(r) + (r.config ? ` [${r.config}]` : "");
+const slot = name => entities.indexOf(name);
+const color = name => slot(name) < 8 ? `var(--s${slot(name) + 1})` : "var(--muted)";
+
+function newest(rows, key) {
+  const out = new Map();
+  for (const r of [...rows].sort((a, b) => String(a.timestamp || "").localeCompare(String(b.timestamp || "")))) out.set(key(r), r);
+  return [...out.values()];
+}
+function qualityOf(r) {
+  const found = quality.filter(q => q.model === r.model && q.engine === r.engine && (!q.quant || !r.quant || q.quant === r.quant) && (!q.hardware || !r.hardware || q.hardware === r.hardware));
+  const same = found.filter(q => q.config === r.config);
+  return newest(same.length ? same : found, () => 1)[0];
+}
+const matches = (r, ignore) => ["hardware", "engine", "model"].every(k => !state[k] || r[k] === state[k])
+  && (ignore === "prompt_target" || !state.prompt_target || String(context(r)) === state.prompt_target)
+  && (ignore === "concurrency" || !state.concurrency || String(r.concurrency) === state.concurrency)
+  && (state.experiments || !r.experiment);
+function reference(key, preferred) {
+  if (state[key]) return Number(state[key]);
+  const values = uniq(speed.map(key === "prompt_target" ? context : r => r.concurrency)).sort(byValue);
+  return values.includes(preferred) ? preferred : values[0];
+}
+
+function marker(svg, name, x, y, title) {
+  const shape = SHAPES[Math.max(0, slot(name)) % SHAPES.length], attrs = {fill: color(name), stroke: "var(--card)", "stroke-width": 2};
+  let m;
+  if (shape === "circle") m = node(svg, "circle", {cx: x, cy: y, r: 5.5, ...attrs});
+  else if (shape === "square") m = node(svg, "rect", {x: x - 5, y: y - 5, width: 10, height: 10, ...attrs});
+  else m = node(svg, "path", {d: shape === "triangle" ? `M${x} ${y - 7}L${x + 6.5} ${y + 5}H${x - 6.5}Z` : `M${x} ${y - 7}L${x + 7} ${y}L${x} ${y + 7}L${x - 7} ${y}Z`, ...attrs});
+  if (title) node(m, "title", {}, title);
+  return m;
+}
+function niceMax(value) {
+  const unit = 10 ** Math.floor(Math.log10(value || 1));
+  return Math.ceil(value * 1.08 / unit) * unit;
+}
+function empty(box, text = "この条件の結果はありません") { box.replaceChildren(); node(box, "div", {class: "muted"}, text); }
+
+function lineChart(box, rows, xOf, xLabel, log) {
+  const metric = state.metric, points = rows.filter(r => r[metric] !== undefined && xOf(r) !== undefined);
+  if (!points.length) return empty(box);
+  box.replaceChildren();
+  const w = 640, h = 280, left = 62, right = 16, top = 10, bottom = 40;
+  const svg = node(box, "svg", {viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": `${xLabel}ごとの${METRICS[metric][0]}`});
+  const xs = uniq(points.map(xOf)).sort(byValue), scale = v => log ? Math.log2(v) : v;
+  const lo = scale(xs[0]), span = scale(xs[xs.length - 1]) - lo;
+  const x = v => left + (span ? (scale(v) - lo) / span * (w - left - right - 20) + 10 : (w - left - right) / 2);
+  const max = niceMax(Math.max(...points.map(r => r[metric]))), y = v => top + (h - top - bottom) * (1 - v / max);
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    node(svg, "line", {x1: left, x2: w - right, y1: y(max * f), y2: y(max * f), stroke: "var(--line)"});
+    node(svg, "text", {x: left - 6, y: y(max * f) + 4, "text-anchor": "end"}, num(max * f, 2));
+  }
+  let lastLabel = -100;
+  for (const v of xs) if (x(v) - lastLabel > 36) { node(svg, "text", {x: x(v), y: h - 22, "text-anchor": "middle"}, num(v, 0)); lastLabel = x(v); }
+  node(svg, "text", {x: (left + w - right) / 2, y: h - 4, "text-anchor": "middle"}, xLabel);
+  const groups = Map.groupBy ? Map.groupBy(points, seriesName) : points.reduce((m, r) => m.set(seriesName(r), [...(m.get(seriesName(r)) || []), r]), new Map());
+  for (const [label, list] of groups) {
+    list.sort((a, b) => xOf(a) - xOf(b));
+    const name = entity(list[0]);
+    node(svg, "path", {d: list.map((r, i) => `${i ? "L" : "M"}${x(xOf(r))} ${y(r[metric])}`).join(""), fill: "none", stroke: color(name), "stroke-width": 2,
+      "stroke-dasharray": list[0].experiment ? "5 4" : "none"});
+    for (const r of list) marker(svg, name, x(xOf(r)), y(r[metric]), `${label}\n${xLabel} ${num(xOf(r), 0)}: ${num(r[metric], 2)}`);
+  }
+}
+
+function bars(box, rows, valueOf, digits, lowerFirst) {
+  const items = rows.map(r => [r, valueOf(r)]).filter(([, v]) => v !== null).sort((a, b) => lowerFirst ? a[1] - b[1] : b[1] - a[1]);
+  if (!items.length) return empty(box);
+  box.replaceChildren();
+  const w = 640, step = 38, right = 60;
+  const svg = node(box, "svg", {viewBox: `0 0 ${w} ${items.length * step + 4}`, role: "img", "aria-label": "棒グラフ"});
+  const max = Math.max(...items.map(([, v]) => v));
+  items.forEach(([r, v], i) => {
+    const length = Math.max(4, (w - right) * v / max), y = i * step + 18;
+    node(svg, "text", {x: 0, y: y - 5, class: "name"}, seriesName(r));
+    const bar = node(svg, "path", {d: `M0 ${y}h${length - 4}q4 0 4 4v4q0 4-4 4H0Z`, fill: color(entity(r))});
+    node(bar, "title", {}, `${seriesName(r)}: ${num(v, digits)}`);
+    node(svg, "text", {x: length + 6, y: y + 11, class: "name"}, num(v, digits));
+  });
+}
+
+function scatter(box, rows) {
+  const metric = METRICS[state.metric][1] ? state.metric : "total_tps";
+  const points = rows.map(r => [r, qualityOf(r)]).filter(([r, q]) => q && r[metric] !== undefined);
+  if (!points.length) return empty(box, "速度と品質の両方がある結果はありません");
+  box.replaceChildren();
+  const w = 640, h = 320, left = 52, right = 16, top = 14, bottom = 40;
+  const svg = node(box, "svg", {viewBox: `0 0 ${w} ${h}`, role: "img", "aria-label": "正答率と速さの散布図"});
+  const max = niceMax(Math.max(...points.map(([r]) => r[metric])));
+  const floor = Math.max(0, Math.floor((Math.min(...points.map(([, q]) => q.pass_at_1)) - 0.05) * 10) / 10);
+  const x = v => left + (w - left - right) * v / max, y = v => top + (h - top - bottom) * (1 - (v - floor) / (1 - floor));
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    const v = floor + (1 - floor) * f;
+    node(svg, "line", {x1: left, x2: w - right, y1: y(v), y2: y(v), stroke: "var(--line)"});
+    node(svg, "text", {x: left - 6, y: y(v) + 4, "text-anchor": "end"}, num(100 * v, 0) + "%");
+    node(svg, "text", {x: x(max * f), y: h - 22, "text-anchor": "middle"}, num(max * f, 1));
+  }
+  node(svg, "text", {x: (left + w - right) / 2, y: h - 4, "text-anchor": "middle"}, METRICS[metric][0] + " →");
+  // points carry numbers and a table names them: long labels on the plot collide
+  const placed = [];
+  points.sort((a, b) => b[1].pass_at_1 - a[1].pass_at_1);
+  points.forEach(([r, q], i) => {
+    const px = x(r[metric]), py = y(q.pass_at_1);
+    let lx = px + 8;
+    while (placed.some(([ox, oy]) => Math.abs(ox - lx) < 14 && Math.abs(oy - py) < 12)) lx += 14;
+    placed.push([lx, py]);
+    marker(svg, entity(r), px, py, `${i + 1}. ${seriesName(r)}\n${q.eval} ${q.eval_version || ""} pass@1 ${num(100 * q.pass_at_1)}% (n=${q.n})\n${METRICS[metric][0]} ${num(r[metric])}`);
+    node(svg, "text", {x: lx, y: py - 5, class: "name"}, String(i + 1));
+  });
+  const table = node(node(box, "div", {class: "scroll"}), "table"), head = node(node(table, "thead"), "tr"), body = node(table, "tbody");
+  for (const [text, cls] of [["#", ""], ["モデル", "t"], ["pass@1", ""], ["件数", ""], [METRICS[metric][0], ""]]) node(head, "th", {class: cls}, text);
+  points.forEach(([r, q], i) => {
+    const tr = node(body, "tr");
+    for (const [text, cls] of [[i + 1, ""], [seriesName(r), "t"], [num(100 * q.pass_at_1) + "%", ""], [num(q.n, 0), ""], [num(r[metric]), ""]]) node(tr, "td", {class: cls}, String(text));
+  });
+}
+
+const COLUMNS = [["モデル", r => r.model, "t"], ["量子化", r => r.quant, "t"], ["エンジン", r => [r.engine, r.engine_version].filter(Boolean).join(" "), "t"],
+  ["設定", r => r.config, "t"], ["入力", context, 0], ["同時", r => r.concurrency, 0],
+  ["実効 tok/s", r => r.total_tps, 1, "total_tps"], ["生成 全体", r => r.total_decode_tps, 1], ["生成 1本", r => r.decode_tps, 1],
+  ["入力処理", r => r.prefill_tps, 0], ["TTFT 秒", r => r.ttft_s, 2], ["VRAM GiB", vramGib, 1], ["W", r => r.power_w, 0], ["℃", r => r.temp_c, 0],
+  ["tok/s/W", perWatt, 2], ["pass@1", r => qualityOf(r)?.pass_at_1, "pct", "pass"], ["日付", r => r.timestamp?.slice(0, 10), "t"]];
+
+function board() {
+  const box = $("board"), rows = speed.filter(r => matches(r));
+  if (!rows.length) return empty(box);
+  const column = COLUMNS.find(c => (c[3] || c[0]) === state.sort) || COLUMNS[6];
+  rows.sort((a, b) => {
+    const x = column[1](a), y = column[1](b);
+    if (x === undefined || x === null) return 1;
+    if (y === undefined || y === null) return -1;
+    return byValue(x, y) * (state.desc ? -1 : 1);
+  });
+  box.replaceChildren();
+  const table = node(box, "table"), head = node(node(table, "thead"), "tr"), body = node(table, "tbody");
+  node(head, "th", {}, "#");
+  for (const c of COLUMNS) {
+    const key = c[3] || c[0], th = node(head, "th", c[2] === "t" ? {class: "t"} : {});
+    if (key === state.sort) th.setAttribute("aria-sort", state.desc ? "descending" : "ascending");
+    node(th, "button", {type: "button"}, c[0] + (key === state.sort ? (state.desc ? " ▼" : " ▲") : "")).onclick = () => {
+      state.desc = state.sort === key ? !state.desc : true;
+      state.sort = key;
+      board();
+    };
+  }
+  rows.forEach((r, i) => {
+    const tr = node(body, "tr");
+    node(tr, "td", {}, String(i + 1));
+    for (const c of COLUMNS) {
+      const v = c[1](r);
+      const text = c[2] === "t" ? v || "–" : c[2] === "pct" ? (v === undefined ? "–" : num(100 * v) + "%") : num(v, c[2]);
+      const td = node(tr, "td", c[2] === "t" ? {class: "t"} : {}, text);
+      const q = c[2] === "pct" && qualityOf(r);
+      if (q) td.title = `${q.eval} ${q.eval_version || ""} n=${q.n} 設定: ${q.config || "–"}`;
+    }
+  });
+}
+
+function select(parent, label, key, options, all, after) {
+  const wrap = node(parent, "label", {}, label + " "), s = node(wrap, "select");
+  if (all) node(s, "option", {value: ""}, "すべて");
+  for (const [value, text] of options) node(s, "option", {value}, text);
+  s.value = state[key];
+  s.onchange = () => { state[key] = s.value; after(); };
+  return s;
+}
+
+function compare() {
+  const controls = $("compare-controls"), box = $("compare");
+  controls.replaceChildren();
+  const pool = speed.filter(r => ["hardware", "engine", "model"].every(k => !state[k] || r[k] === state[k]));
+  const groups = uniq(pool.map(entity)).filter(g => uniq(pool.filter(r => entity(r) === g).map(r => r.config)).length > 1).sort();
+  if (!groups.length) return empty(box, "設定 (config) が 2 つ以上あるモデルがありません");
+  if (!groups.includes(state.group)) state.group = groups[0];
+  const rows = pool.filter(r => entity(r) === state.group);
+  const configs = uniq(rows.map(r => r.config)).sort();
+  // default: the two configs that share the most conditions
+  const conditions = c => new Set(rows.filter(r => r.config === c).map(r => `${context(r)}/${r.concurrency}`));
+  if (!configs.includes(state.before) || !configs.includes(state.after)) {
+    let best = -1;
+    configs.forEach((a, i) => configs.slice(i + 1).forEach(b => {
+      const shared = [...conditions(a)].filter(k => conditions(b).has(k)).length;
+      if (shared > best) { best = shared; [state.before, state.after] = [a, b]; }
+    }));
+  }
+  const redraw = () => compare();
+  select(controls, "対象", "group", groups.map(g => [g, g]), false, () => { state.before = state.after = ""; compare(); });
+  select(controls, "前", "before", configs.map(c => [c, c]), false, redraw);
+  select(controls, "後", "after", configs.map(c => [c, c]), false, redraw);
+  const key = r => `${context(r)}/${r.concurrency}`;
+  const at = c => new Map(newest(rows.filter(r => r.config === c), key).map(r => [key(r), r]));
+  const before = at(state.before), after = at(state.after);
+  const shared = [...before.keys()].filter(k => after.has(k)).sort((a, b) => { const [p, q] = a.split("/"), [s, t] = b.split("/"); return p - s || q - t; });
+  if (!shared.length) return empty(box, "同じ条件 (入力の長さと同時実行数) の結果がありません");
+  box.replaceChildren();
+  const fields = [["実効 tok/s", r => r.total_tps, true], ["生成 全体", r => r.total_decode_tps, true], ["入力処理", r => r.prefill_tps, true],
+    ["TTFT 秒", r => r.ttft_s, false], ["VRAM GiB", vramGib, false]];
+  const table = node(box, "table"), head = node(node(table, "thead"), "tr"), body = node(table, "tbody");
+  for (const t of ["入力", "同時", ...fields.map(f => f[0] + " (前 → 後)")]) node(head, "th", {}, t);
+  for (const k of shared) {
+    const tr = node(body, "tr"), a = before.get(k), b = after.get(k);
+    node(tr, "td", {}, num(context(a), 0));
+    node(tr, "td", {}, num(a.concurrency, 0));
+    for (const [, get, higher] of fields) {
+      const x = get(a) ?? null, y = get(b) ?? null;
+      if (x === null || y === null) { node(tr, "td", {}, "–"); continue; }
+      const delta = x ? 100 * (y - x) / x : 0, good = higher ? delta > 3 : delta < -3, bad = higher ? delta < -3 : delta > 3;
+      node(tr, "td", good || bad ? {class: "better"} : {}, `${num(x, 2)} → ${num(y, 2)} (${delta > 0 ? "+" : ""}${num(delta)}%${good ? " ✓改善" : bad ? " ✕悪化" : ""})`);
+    }
+  }
+}
+
+function charts() {
+  const prompt = reference("prompt_target", 4096), conc = reference("concurrency", 1);
+  $("reference").textContent = `条件を「すべて」にした軸は 入力 ${num(prompt, 0)} トークン / 同時 ${conc} で表示します。破線は調整の実験です`;
+  const latest = rows => newest(rows, r => `${seriesName(r)}|${context(r)}|${r.concurrency}`);
+  lineChart($("byconc"), latest(speed.filter(r => matches(r, "concurrency") && context(r) === prompt)), r => r.concurrency, "同時実行数", false);
+  lineChart($("byctx"), latest(speed.filter(r => matches(r, "prompt_target") && r.concurrency === conc)), context, "入力トークン数", true);
+  const fixed = latest(speed.filter(r => matches(r) && context(r) === prompt && r.concurrency === conc));
+  bars($("efficiency"), fixed, perWatt, 2, false);
+  bars($("vram"), fixed, vramGib, 1, true);
+  scatter($("scatter"), fixed);
+}
+
+function legend() {
+  const box = $("legend");
+  box.replaceChildren();
+  for (const name of entities.filter(n => speed.some(r => entity(r) === n && matches(r, "prompt_target")))) {
+    const item = node(box, "span"), svg = node(item, "svg", {viewBox: "0 0 22 12"});
+    node(svg, "line", {x1: 0, x2: 22, y1: 6, y2: 6, stroke: color(name), "stroke-width": 2});
+    marker(svg, name, 11, 6);
+    item.append(name);
+  }
+}
+
+function update() { board(); legend(); charts(); compare(); }
+
+function start(data) {
+  speed = data.records.filter(r => r.schema === "llm-monitor/speed");
+  quality = data.records.filter(r => r.schema === "llm-monitor/quality");
+  // a colour and shape belong to a model for the life of the page, whatever the filters show
+  entities = uniq(speed.map(entity)).sort();
+  $("status").textContent = `速度 ${speed.length} 件・品質 ${quality.length} 件` + (data.generated ? `・${data.generated.slice(0, 10)} 作成` : "") + (data.problems ? `・⚠ 読めない行 ${data.problems}` : "");
+  if (!speed.length) return empty($("board"), "結果がありません (LLM_MONITOR_BENCH に .jsonl を置いてください)");
+  const filters = $("filters"), options = list => uniq(list).sort(byValue).map(v => [String(v), typeof v === "number" ? num(v, 0) : v]);
+  if (uniq(speed.map(context)).includes(4096)) state.prompt_target = "4096";
+  if (uniq(speed.map(r => r.concurrency)).includes(1)) state.concurrency = "1";
+  if (many("hardware")) select(filters, "機械", "hardware", options(speed.map(r => r.hardware)), true, update);
+  select(filters, "エンジン", "engine", options(speed.map(r => r.engine)), true, update);
+  select(filters, "モデル", "model", options(speed.map(r => r.model)), true, update);
+  select(filters, "入力の長さ", "prompt_target", options(speed.map(context)), true, update);
+  select(filters, "同時実行数", "concurrency", options(speed.map(r => r.concurrency)), true, update);
+  const wrap = node(filters, "label"), check = node(wrap, "input", {type: "checkbox"});
+  wrap.append(" 調整の実験も表示");
+  check.onchange = () => { state.experiments = check.checked; update(); };
+  for (const [value, [label]] of Object.entries(METRICS)) node($("metric"), "option", {value}, label);
+  $("metric").onchange = () => { state.metric = $("metric").value; charts(); };
+  update();
+}
+
+const embedded = JSON.parse($("data").textContent);
+if (embedded) start(embedded);
+else {
+  node($("live"), "a", {href: "./"}, "← ダッシュボード");
+  fetch("api/bench", {cache: "no-store"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(start)
+    .catch(() => { $("status").textContent = "⚠ 結果を読み込めません"; });
+}
+</script>
+</body>
+</html>

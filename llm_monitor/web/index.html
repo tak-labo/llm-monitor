@@ -19,6 +19,7 @@
   }
 }
 * { box-sizing: border-box; }
+a { color: inherit; }
 body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
 header, main { max-width: 1400px; margin: 0 auto; padding: 0 16px; }
 header { display: flex; gap: 16px; align-items: baseline; padding-top: 12px; }
@@ -59,7 +60,7 @@ footer { height: 32px; }
 </style>
 </head>
 <body>
-<header><h1>llm-monitor</h1><span id="status" class="muted" role="status">接続中…</span></header>
+<header><h1>llm-monitor</h1><a href="bench">ベンチマーク</a><span id="status" class="muted" role="status">接続中…</span></header>
 <main>
   <h2>エンジン</h2><div id="engines" class="grid"></div>
   <h2>GPU とホスト</h2><div id="hardware" class="grid"></div>

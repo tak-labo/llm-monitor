@@ -23,6 +23,7 @@ class Config:
     poll_s: float = 2.0
     record_s: float = 10.0
     hold_s: float = 600.0
+    bench: str = "bench-results"  # .jsonl file or directory shown at /bench
     ram_bandwidth_gbs: float | None = None  # theoretical peak, shown as a reference only
 
 
@@ -74,5 +75,6 @@ def load(env=None):
         poll_s=max(0.5, float(get("POLL_S", d.poll_s))),
         record_s=max(1.0, float(get("RECORD_S", d.record_s))),
         hold_s=float(get("HOLD_S", d.hold_s)),
+        bench=get("BENCH", d.bench),
         ram_bandwidth_gbs=float(ram) if ram else None,
     )
