@@ -95,3 +95,7 @@ pip install pytest ruff && ruff check . && pytest
   GPU の表示、PCIe リンクと制限の理由、直前の値に経過時間を付ける考え方、スロットごとの速度の注意
 - [aynair/strata-monitor](https://github.com/aynair/strata-monitor): Strata の段階表示、並列スロット、SQLite の履歴と
   canvas のグラフ
+
+## ライセンス
+
+[MIT License](LICENSE)
