@@ -1,0 +1,13 @@
+{
+  "engine": {"model": "demo-moe-35b", "max_context": 131072, "gen": 1},
+  "live": {
+    "state": "generating", "queued": 1, "phase": "writing a tool call: read_file",
+    "prompt_tokens": 31000, "prompt_read": null, "prompt_total": null, "generated": 412, "max_tokens": 8192,
+    "elapsed_s": 22.5, "tok_s": 54.2, "tok_s_mean": 52.0, "prefill_tok_s_mean": 1780.0, "reused": 29000, "queue": []
+  },
+  "requests": [{"prompt_tokens": 2000, "prompt_total": 30000, "output_tokens": 640, "decode_tok_s": 55.1, "hit_rate": 0.93}],
+  "totals": {"requests": 18, "prompt_tokens": 420000, "reused": 300000, "output_tokens": 15000, "prompt_ms": 70000, "decode_ms": 280000},
+  "hardware": {"gpu_util": 88, "cpu": 61.0},
+  "hardware_static": {"gpu_name": "Demo GPU 16GB"},
+  "time": 1800000000
+}

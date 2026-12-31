@@ -1,0 +1,30 @@
+[project]
+name = "llm-monitor"
+version = "0.1.0"
+description = "Local-first web dashboard for Strata, llama.cpp and vLLM"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["llm_monitor", "llm_monitor.engines"]
+
+[tool.setuptools.package-data]
+llm_monitor = ["web/index.html"]
+
+[project.scripts]
+llm-monitor = "llm_monitor.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

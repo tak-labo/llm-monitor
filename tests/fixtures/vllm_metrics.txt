@@ -1,0 +1,8 @@
+# TYPE vllm:num_requests_running gauge
+vllm:num_requests_running{engine="0",model_name="demo-9b"} 3.0
+vllm:num_requests_waiting{engine="0",model_name="demo-9b"} 2.0
+vllm:kv_cache_usage_perc{engine="0",model_name="demo-9b"} 0.42
+vllm:prompt_tokens_total{engine="0",model_name="demo-9b"} 100000.0
+vllm:generation_tokens_total{engine="0",model_name="demo-9b"} 20000.0
+vllm:request_prefill_kv_computed_tokens_sum{engine="0",model_name="demo-9b"} 90000.0
+vllm:request_prefill_time_seconds_sum{engine="0",model_name="demo-9b"} 45.0

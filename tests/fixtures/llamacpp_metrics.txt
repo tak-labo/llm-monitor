@@ -1,0 +1,11 @@
+# HELP llamacpp:prompt_tokens_total Number of prompt tokens processed, excluding cached tokens
+# TYPE llamacpp:prompt_tokens_total counter
+llamacpp:prompt_tokens_total 120000
+llamacpp:prompt_seconds_total 80
+llamacpp:tokens_predicted_total 9000
+llamacpp:tokens_predicted_seconds_total 300
+# TYPE llamacpp:prompt_tokens_seconds gauge
+llamacpp:prompt_tokens_seconds 1480
+llamacpp:predicted_tokens_seconds 31
+llamacpp:requests_processing 2
+llamacpp:requests_deferred 1

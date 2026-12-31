@@ -1,0 +1,5 @@
+[strata] reading the prompt: 4,000 of 31,000 tokens, 2 s so far
+[strata] thinking: 120 of budget 4096 (max 8192) tokens, 52.3 tok/s, 5 s
+[strata] answering: 300 of max 8192 tokens, 54.0 tok/s, 9 s
+[strata] writing a tool call: read_file: 412 of max 8192 tokens, 54.2 tok/s, 12 s
+[strata] done: 640 tokens in 14 s (55.1 tok/s) (tool_calls)
