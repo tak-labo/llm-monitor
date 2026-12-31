@@ -1,0 +1,13 @@
+{
+  "engine": {"model": "demo-moe-35b", "max_context": 65536},
+  "live": {
+    "state": "generating", "queued": 0, "phase": "reading the prompt", "parallel": 3, "running": 3, "waiting": 2,
+    "tok_s": 14.0, "generated": 0, "prompt_tokens": 9000,
+    "slots": [
+      {"slot": 0, "state": "generating", "prompt_tokens": 12000, "prompt_read": null, "generated": 300, "elapsed_s": 30.0, "tok_s": 14.0},
+      {"slot": 1, "state": "generating", "prompt_tokens": 4000, "prompt_read": null, "generated": 100, "elapsed_s": 9.0, "tok_s": 13.0},
+      {"slot": 2, "state": "reading", "prompt_tokens": 9000, "prompt_read": 3000, "generated": 0, "elapsed_s": 2.0, "tok_s": null}
+    ]
+  },
+  "requests": [], "totals": {"requests": 4, "prompt_tokens": 50000, "reused": 0, "output_tokens": 3000, "prompt_ms": 40000, "decode_ms": 60000}
+}
