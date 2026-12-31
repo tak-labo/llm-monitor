@@ -29,7 +29,8 @@ def parse_gpus(csv, with_throttle=True):
         parts = [p.strip() for p in line.split(",")]
         if len(parts) != len(GPU_KEYS) + with_throttle:
             continue
-        gpu = {k: (v if k == "name" else _number(v)) for k, v in zip(GPU_KEYS, parts, strict=False)}  # parts may end with the throttle mask
+        # parts may end with the throttle mask, which GPU_KEYS does not name
+        gpu = {k: (v if k == "name" else _number(v)) for k, v in zip(GPU_KEYS, parts, strict=False)}
         gpu["throttle"] = []
         if with_throttle:
             try:
